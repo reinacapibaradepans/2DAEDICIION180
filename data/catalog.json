@@ -1,0 +1,463 @@
+[
+  {
+    "id": 1,
+    "title": "Rey o reina de los stickers",
+    "nominees": [
+      {
+        "id": "1-1",
+        "name": "Luis Guillermo Luque Condori",
+        "description": "Sus reacciones en una reunión virtual inspiraron stickers del equipo.",
+        "photo": "30.webp",
+        "area_label": null
+      },
+      {
+        "id": "1-2",
+        "name": "Annie Dayane Condori Quispe",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "14.webp",
+        "area_label": null
+      },
+      {
+        "id": "1-3",
+        "name": "Jeans Anthony Ajra Huacso",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "27.webp",
+        "area_label": null
+      },
+      {
+        "id": "1-4",
+        "name": "Brett Roselly Nina Choquecondo",
+        "description": "La nominación destaca su humor y los stickers que comparte con el área.",
+        "photo": "20.webp",
+        "area_label": null
+      },
+      {
+        "id": "1-5",
+        "name": "Franco Antony Felipe Arellano Huaraya",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "22.webp",
+        "area_label": null
+      },
+      {
+        "id": "1-6",
+        "name": "Carlos Daniel Mendoza Condori",
+        "description": "La nominación destaca el ingenio de sus stickers en reuniones e integraciones.",
+        "photo": "64.webp",
+        "area_label": null
+      }
+    ],
+    "description": "Reconoce a quien convirtió las conversaciones del equipo en momentos memorables con creatividad y humor.",
+    "kind": "person",
+    "position": 1,
+    "active": true
+  },
+  {
+    "id": 2,
+    "title": "Noticiero 180",
+    "nominees": [
+      {
+        "id": "2-1",
+        "name": "Darwin Gualberto Bellido Condori",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "35.webp",
+        "area_label": null
+      },
+      {
+        "id": "2-2",
+        "name": "Franco Antony Felipe Arellano Huaraya",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "22.webp",
+        "area_label": null
+      },
+      {
+        "id": "2-3",
+        "name": "Pamela Emily Cutipa Pimentel",
+        "description": "Su nominación destaca que suele estar al tanto de las últimas novedades.",
+        "photo": "11.webp",
+        "area_label": null
+      },
+      {
+        "id": "2-4",
+        "name": "Eva Raquel Valdivia Valeriano",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "48.webp",
+        "area_label": null
+      },
+      {
+        "id": "2-5",
+        "name": "Milagros Angelita Salinas Tapia",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "23.webp",
+        "area_label": null
+      },
+      {
+        "id": "2-6",
+        "name": "Wilson Jonathan Arcata Arias",
+        "description": "Su nominación destaca cómo se mantiene al tanto de los acontecimientos del equipo.",
+        "photo": "39.webp",
+        "area_label": null
+      }
+    ],
+    "description": "Celebra a quien siempre está al tanto de las novedades y mantiene informado al equipo.",
+    "kind": "person",
+    "position": 2,
+    "active": true
+  },
+  {
+    "id": 3,
+    "title": "Premio Óscar al drama",
+    "nominees": [
+      {
+        "id": "3-1",
+        "name": "Alberto Adymon Mango Pumaleque",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "21.webp",
+        "area_label": null
+      },
+      {
+        "id": "3-2",
+        "name": "Annie Dayane Condori Quispe",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "14.webp",
+        "area_label": null
+      },
+      {
+        "id": "3-3",
+        "name": "Milagros Angelita Salinas Tapia",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "23.webp",
+        "area_label": null
+      },
+      {
+        "id": "3-4",
+        "name": "Eliezer Habacuc Mamani Quispe",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "16.webp",
+        "area_label": null
+      },
+      {
+        "id": "3-5",
+        "name": "Maria Fernanda Condori Nuñez",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": null,
+        "area_label": null
+      },
+      {
+        "id": "3-6",
+        "name": "Sergio Antonio Vilca Guevara",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "71.webp",
+        "area_label": null
+      }
+    ],
+    "description": "Reconoce las reacciones más memorables y los momentos dignos de una película.",
+    "kind": "person",
+    "position": 3,
+    "active": true
+  },
+  {
+    "id": 4,
+    "title": "Líder que deja huella",
+    "nominees": [
+      {
+        "id": "4-1",
+        "name": "Arles Melvin Carrasco Choque",
+        "description": "Lideró al equipo que sacó adelante la primera versión de la web de 180DC.",
+        "photo": null,
+        "area_label": "TICS"
+      },
+      {
+        "id": "4-2",
+        "name": "Annie Dayane Condori Quispe",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "14.webp",
+        "area_label": null
+      },
+      {
+        "id": "4-3",
+        "name": "Jeans Anthony Ajra Huacso",
+        "description": "Su nominación destaca el impulso que dio a un equipo unido y proactivo.",
+        "photo": "27.webp",
+        "area_label": null
+      },
+      {
+        "id": "4-4",
+        "name": "Pamela Emily Cutipa Pimentel",
+        "description": "Su nominación destaca el acompañamiento que brindó en la dirección del área.",
+        "photo": "11.webp",
+        "area_label": null
+      },
+      {
+        "id": "4-5",
+        "name": "Luz Maura Coyla Mamani",
+        "description": "Su participación en CONEA motivó al equipo a seguir buscando proyectos.",
+        "photo": "15.webp",
+        "area_label": null
+      },
+      {
+        "id": "4-6",
+        "name": "Franco Antony Felipe Arellano Huaraya",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "22.webp",
+        "area_label": null
+      },
+      {
+        "id": "4-7",
+        "name": "Ainara Idanna Toledo Alvarez",
+        "description": "Su experiencia inspira al equipo, según su nominación.",
+        "photo": "10.webp",
+        "area_label": null
+      }
+    ],
+    "description": "Celebra a quien inspira, acompaña y deja una marca positiva en su equipo.",
+    "kind": "person",
+    "position": 4,
+    "active": true
+  },
+  {
+    "id": 5,
+    "title": "Talento revelación",
+    "nominees": [
+      {
+        "id": "5-1",
+        "name": "Guillermo Jair Cruzado Gomez",
+        "description": "Destacó por su iniciativa y rápida adaptación al incorporarse a TICS.",
+        "photo": "40.webp",
+        "area_label": "TICS"
+      },
+      {
+        "id": "5-2",
+        "name": "Serapio Cabrera Solís",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "34.webp",
+        "area_label": null
+      },
+      {
+        "id": "5-3",
+        "name": "Traudelth Caroline Calderón Antezana",
+        "description": "Su nominación destaca cómo busca apoyo y se anima a asumir responsabilidades.",
+        "photo": "45.webp",
+        "area_label": null
+      },
+      {
+        "id": "5-4",
+        "name": "Ashly Rouss Calcina Mantari",
+        "description": "Su nominación resalta el compromiso y el desempeño en su área.",
+        "photo": "13.webp",
+        "area_label": null
+      },
+      {
+        "id": "5-5",
+        "name": "Shirley Diana Lopez Huamani",
+        "description": "Su nominación reconoce que impulsó el proyecto de distintivos de 180DC.",
+        "photo": null,
+        "area_label": null
+      },
+      {
+        "id": "5-6",
+        "name": "Franklin Wilmer Calcina Soto",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "51.webp",
+        "area_label": null
+      },
+      {
+        "id": "5-7",
+        "name": "Jassmin Fiorela Zapana Campos",
+        "description": "Su nominación destaca su participación en reuniones y actividades de relacionamiento.",
+        "photo": "1.webp",
+        "area_label": "Partnerships"
+      },
+      {
+        "id": "5-8",
+        "name": "Pablo Adriano Solis Rodriguez",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "4.webp",
+        "area_label": null
+      }
+    ],
+    "description": "Reconoce a las personas que sorprendieron por su crecimiento y compromiso durante el año.",
+    "kind": "person",
+    "position": 5,
+    "active": true
+  },
+  {
+    "id": 6,
+    "title": "Premio al más amarillo",
+    "nominees": [
+      {
+        "id": "6-1",
+        "name": "Johan Jeremy Yucra Ticona",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "19.webp",
+        "area_label": null
+      },
+      {
+        "id": "6-2",
+        "name": "Annie Dayane Condori Quispe",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "14.webp",
+        "area_label": null
+      },
+      {
+        "id": "6-3",
+        "name": "Traicy Lourdes Humpire Vilca",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "66.webp",
+        "area_label": null
+      },
+      {
+        "id": "6-4",
+        "name": "Melany Danushka Ramos Fuentes",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "61.webp",
+        "area_label": null
+      },
+      {
+        "id": "6-5",
+        "name": "Yordan Ccaso Espedilla",
+        "description": "Su nominación destaca su constancia en el uso de RdPro.",
+        "photo": "36.webp",
+        "area_label": null
+      },
+      {
+        "id": "6-6",
+        "name": "Pamela Emily Cutipa Pimentel",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "11.webp",
+        "area_label": null
+      },
+      {
+        "id": "6-7",
+        "name": "Jazmin Alisson Santos Chata",
+        "description": "Su nominación destaca cómo comparte sus conocimientos y profundiza en temas nuevos.",
+        "photo": "47.webp",
+        "area_label": null
+      }
+    ],
+    "description": "Reconoce la curiosidad y el entusiasmo por profundizar, aprender y compartir lo aprendido.",
+    "kind": "person",
+    "position": 6,
+    "active": true
+  },
+  {
+    "id": 7,
+    "title": "Show del año",
+    "nominees": [
+      {
+        "id": "7-1",
+        "name": "Annie Dayane Condori Quispe",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "14.webp",
+        "area_label": null
+      },
+      {
+        "id": "7-2",
+        "name": "Milagros Angelita Salinas Tapia",
+        "description": "Su pose en las fotos se convirtió en un gesto reconocible para el equipo.",
+        "photo": "23.webp",
+        "area_label": null
+      },
+      {
+        "id": "7-3",
+        "name": "Franklin Wilmer Calcina Soto",
+        "description": "Sus saludos durante una actividad de equipo también se nominaron en Frase del año.",
+        "photo": "51.webp",
+        "area_label": null
+      },
+      {
+        "id": "7-4",
+        "name": "Sergio Antonio Vilca Guevara",
+        "description": "Nominación recibida para esta categoría.",
+        "photo": "71.webp",
+        "area_label": null
+      },
+      {
+        "id": "7-5",
+        "name": "Carlos Daniel Mendoza Condori",
+        "description": "Sorprendió al equipo con una ocurrencia durante una integración.",
+        "photo": "64.webp",
+        "area_label": null
+      }
+    ],
+    "description": "Celebra las ocurrencias y actuaciones que se robaron el protagonismo.",
+    "kind": "person",
+    "position": 7,
+    "active": true
+  },
+  {
+    "id": 8,
+    "title": "Frase del año",
+    "nominees": [
+      {
+        "id": "8-1",
+        "name": "«YALAZAAAAAAAAAA».",
+        "description": "Una expresión que surgió en una conversación informal de TICS.",
+        "photo": null,
+        "area_label": null
+      },
+      {
+        "id": "8-2",
+        "name": "Pose Mila xd",
+        "description": "La nominación la sitúa después de una integración del equipo.",
+        "photo": null,
+        "area_label": null
+      },
+      {
+        "id": "8-3",
+        "name": "\"Hola hermano\"",
+        "description": "La frase surgió al contactar a integrantes para una actividad del equipo.",
+        "photo": null,
+        "area_label": null
+      },
+      {
+        "id": "8-4",
+        "name": "Lo que no se mide no se mejora",
+        "description": "",
+        "photo": null,
+        "area_label": null
+      },
+      {
+        "id": "8-5",
+        "name": "\"Pose Milu\" JAJAAJAJ",
+        "description": "Una referencia a una pose repetida en las fotografías del equipo.",
+        "photo": null,
+        "area_label": null
+      }
+    ],
+    "description": "Reconoce las palabras que se volvieron parte de nuestra historia compartida.",
+    "kind": "phrase",
+    "position": 8,
+    "active": true
+  },
+  {
+    "id": 9,
+    "title": "Momento más épico",
+    "nominees": [
+      {
+        "id": "9-1",
+        "name": "La gran carrera de patitos de TICS.",
+        "description": "Una carrera de patitos definió los cambios entre dos squads de TICS.",
+        "photo": null,
+        "area_label": null
+      },
+      {
+        "id": "9-2",
+        "name": "Despedida de las mentorías",
+        "description": "El equipo recordó el encuentro que cerró sus mentorías.",
+        "photo": null,
+        "area_label": null
+      },
+      {
+        "id": "9-3",
+        "name": "Juego Wilson con cartas de poker XDD",
+        "description": "Un juego de cartas se volvió una anécdota de la integración.",
+        "photo": null,
+        "area_label": null
+      }
+    ],
+    "description": "Celebra esos momentos del equipo que volvemos a contar una y otra vez.",
+    "kind": "moment",
+    "position": 9,
+    "active": true
+  }
+]
