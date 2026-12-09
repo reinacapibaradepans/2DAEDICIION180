@@ -24,28 +24,100 @@ async function confirmMail(address, subject) {
   return link;
 }
 
-async function fillSignup(page, email, area = '6') {
-  await page.goto('/#registro');
-  await page.getByRole('textbox', { name: 'Nombres', exact: true }).fill('Cuenta');
-  await page.getByRole('textbox', { name: 'Apellidos', exact: true }).fill('De Ensayo');
+async function requestMagic(page, email, area = '6') {
+  await page.goto('/#acceso');
   await page.getByRole('textbox', { name: 'Correo electrónico' }).fill(email);
   await page.getByRole('combobox', { name: 'Área', exact: true }).selectOption(area);
-  await page.getByLabel('Contraseña', { exact: true }).fill(initialPassword);
-  await page.getByLabel('Confirmar contraseña').fill(initialPassword);
-  await page.getByLabel('Acepto el aviso').check();
-  await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await page.getByRole('button', { name: 'Enviar enlace de acceso' }).click();
 }
 
 async function login(page, email, password = initialPassword) {
-  await page.goto('/#acceso');
+  await page.goto('/#acceso-admin');
   await page.getByRole('textbox', { name: 'Correo electrónico' }).fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page.getByRole('heading', { name: /Te damos la bienvenida/ })).toBeVisible();
 }
 
+async function checkVisualSettings(organizer, browser, baseURL, dbContainer) {
+  await organizer.getByRole('button', { name: 'Personalización visual' }).click();
+  const form = organizer.locator('#visual-form');
+  const save = form.getByRole('button', { name: 'Guardar apariencia' });
+  const reported = form.getByRole('status');
+  await expect(form.locator('input[name=image]')).toBeEnabled();
+  await form.getByRole('button', { name: 'Restaurar apariencia original' }).click();
+  if (await save.isEnabled()) {
+    await save.click();
+    await expect(reported).toContainText('Apariencia guardada');
+  }
+
+  async function choose(width, color) {
+    const png = await organizer.evaluate(({ width, color }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = 144;
+      const context = canvas.getContext('2d');
+      context.fillStyle = color;
+      context.fillRect(0, 0, width, 144);
+      return canvas.toDataURL().split(',')[1];
+    }, { width, color });
+    await form.locator('input[name=image]').setInputFiles({
+      name: 'fondo-ensayo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64')
+    });
+    await expect(organizer.locator('.visual-preview-wide img')).toBeVisible();
+    await expect.poll(() => organizer.locator('.visual-preview-wide img').evaluate(img => img.naturalWidth)).toBe(width);
+  }
+
+  const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } });
+  try {
+    await choose(210, '#bf9f60');
+    await form.getByRole('slider', { name: 'Intensidad de la capa verde oscura' }).press('End');
+    await form.getByRole('slider', { name: 'Intensidad de los efectos' }).press('Home');
+    await form.getByRole('checkbox', { name: 'Partículas doradas' }).uncheck();
+    await guest.goto('/');
+    await expect(guest.locator('.event-background')).toHaveCount(0);
+    await save.click();
+    await expect(reported).toContainText('Apariencia guardada');
+    await guest.reload();
+    const background = guest.locator('.event-background img');
+    await expect(background).toBeVisible();
+    await expect(background).toHaveCSS('object-fit', 'cover');
+    await expect(background.locator('..')).toHaveCSS('--visual-overlay', '1');
+    await expect(guest.locator('html')).toHaveClass(/particles-off/);
+    await expect(guest.locator('html')).toHaveCSS('--gala-fx', '0');
+
+    await choose(248, '#284f39');
+    await save.click();
+    await expect(reported).toHaveText('Apariencia guardada.');
+    await guest.reload();
+    await expect.poll(() => background.evaluate(img => img.naturalWidth)).toBe(248);
+    const checkBucket = await run('docker', ['exec', dbContainer, 'psql', '-U', 'postgres', '-tA',
+      '-c', "select count(*) from storage.objects where bucket_id='award-backgrounds'"]);
+    expect(checkBucket.stdout.trim()).toBe('1');
+
+    await form.getByRole('button', { name: 'Quitar imagen' }).click();
+    await expect(organizer.locator('.visual-preview-wide img')).toBeHidden();
+    await expect(background).toBeVisible();
+    await save.click();
+    await expect(reported).toHaveText('Apariencia guardada.');
+    await guest.reload();
+    await expect(guest.locator('.event-background')).toHaveCount(0);
+    await expect(guest.locator('html')).toHaveClass(/particles-off/);
+
+    await form.getByRole('button', { name: 'Restaurar apariencia original' }).click();
+    await save.click();
+    await expect(reported).toHaveText('Apariencia guardada.');
+    await guest.reload();
+    await expect(guest.locator('html')).not.toHaveClass(/particles-off/);
+    await expect(guest.locator('html')).toHaveCSS('--gala-fx', '0.6');
+    await expect(guest.locator('.event-background')).toHaveCount(0);
+  } finally {
+    await guest.close();
+  }
+}
+
 test('Auth, PostgREST y administración sobre datos de ensayo', async ({ browser, baseURL }) => {
-  test.setTimeout(80000);
+  test.setTimeout(100000);
   if (!['127.0.0.1', 'localhost'].includes(new URL(baseURL).hostname) || !dbContainer.startsWith('awards-int-')) {
     throw new Error('Esta prueba requiere una instancia descartable local.');
   }
@@ -63,17 +135,32 @@ test('Auth, PostgREST y administración sobre datos de ensayo', async ({ browser
   }), 'base64') : null;
   organizer.setDefaultTimeout(7000);
   try {
-    await fillSignup(participant, 'sin-padron@example.com');
-    await expect(participant.getByRole('status')).toContainText('deben coincidir con el padrón');
-    await fillSignup(participant, voterEmail, '1');
-    await expect(participant.getByRole('status')).toContainText('deben coincidir con el padrón');
-    await fillSignup(participant, voterEmail);
-    await expect(participant.getByRole('status')).toContainText('Revisa tu correo');
-    await participant.goto(await confirmMail(voterEmail, /confirm/i));
-    await participant.goto('/#acceso');
-    if (!await participant.getByRole('button', { name: 'Cerrar sesión' }).isVisible()) {
-      await login(participant, voterEmail);
+    await requestMagic(participant, 'sin-padron@example.com');
+    await expect(participant.locator('#magic-notice')).toContainText('no está autorizado');
+
+    await requestMagic(participant, voterEmail);
+    await expect(participant.locator('#magic-notice')).toContainText('Solicitud enviada');
+    await expect(participant.getByRole('button', { name: /Reenviar en/ })).toBeDisabled();
+    const initialLink = await confirmMail(voterEmail, /confirm|magic|log in/i);
+    // The link works in a fresh browser context without a local verifier or signup state.
+    const fresh = await browser.newPage({ baseURL });
+    try {
+      await fresh.goto(initialLink);
+      await expect(fresh).toHaveURL(/#votaciones$/);
+      await fresh.reload();
+      await expect(fresh.getByRole('heading', { name: 'Rey o reina de los stickers', exact: true })).toBeVisible();
+    } finally {
+      await fresh.close();
     }
+    await participant.goto(initialLink);
+    await expect(participant.locator('#magic-notice')).toContainText('venció, ya se usó o no es válido');
+    // Start a fresh page to avoid the client's resend cooldown. Supabase also rate-limits requests.
+    await participant.reload();
+    await requestMagic(participant, voterEmail);
+    await expect(participant.locator('#magic-notice')).toContainText('Solicitud enviada');
+    const knownLink = await confirmMail(voterEmail, /magic|log in/i);
+    await participant.goto(knownLink);
+    await expect(participant).toHaveURL(/#votaciones$/);
     await participant.goto('/#perfil');
     await expect(participant.getByText('Correo confirmado')).toBeVisible();
     await expect(participant.getByText('TICS', { exact: true })).toBeVisible();
@@ -88,14 +175,23 @@ test('Auth, PostgREST y administración sobre datos de ensayo', async ({ browser
     await participant.reload();
     await expect(participant.getByRole('radio').first()).toBeChecked();
 
-    await fillSignup(organizer, adminEmail);
-    await expect(organizer.getByRole('status')).toContainText('Revisa tu correo');
+    // Seed the organizer through the existing password flow, on the local Auth service only.
+    const auth = await fetch('http://127.0.0.1:15420/auth/v1/signup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: adminEmail, password: initialPassword,
+        data: { first_name: 'Cuenta', last_name: 'De Ensayo', area_id: 6, privacy_version: '2026-1' } })
+    });
+    expect(auth.ok).toBe(true);
     await organizer.goto(await confirmMail(adminEmail, /confirm/i));
     await run('docker', ['exec', dbContainer, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1',
       '-c', "insert into public.admins select id from auth.users where email='admin-test@example.com' and email_confirmed_at is not null"]);
     await login(organizer, adminEmail);
     await organizer.goto('/#administracion');
     await expect(organizer.getByRole('heading', { name: 'Participación por área' })).toBeVisible();
+    if (process.env.AWARDS_TEST_VISUAL === '1') {
+      await checkVisualSettings(organizer, browser, baseURL, dbContainer);
+      await organizer.getByRole('button', { name: 'Resumen', exact: true }).click();
+    }
     await organizer.getByLabel('Habilitar votación').uncheck();
     await organizer.getByRole('button', { name: 'Guardar horario' }).click();
     await organizer.getByRole('button', { name: 'Guardar cambio' }).click();
@@ -190,21 +286,40 @@ test('Auth, PostgREST y administración sobre datos de ensayo', async ({ browser
     await expect(participant.getByRole('heading', { name: 'Ganadores' })).toBeVisible();
     await expect(participant.getByText('Luis Guillermo Luque Condori', { exact: true })).toBeVisible();
 
-    await participant.getByRole('button', { name: 'Cerrar sesión' }).click();
-    await expect(participant.getByRole('link', { name: 'Ingresar' })).toBeVisible();
-    await participant.goto('/#recuperar');
-    await participant.getByRole('textbox', { name: 'Correo electrónico' }).fill(voterEmail);
-    await participant.getByRole('button', { name: 'Enviar enlace' }).click();
-    await expect(participant.getByRole('status')).toContainText('recibirás un enlace');
-    await participant.goto(await confirmMail(voterEmail, /reset|recuper/i));
-    await expect(participant.getByRole('heading', { name: /Crea una nueva contraseña/ })).toBeVisible();
+    await organizer.getByRole('button', { name: 'Cerrar sesión' }).click();
+    await expect(organizer.getByRole('link', { name: 'Ingresar' })).toBeVisible();
+    await organizer.goto('/#recuperar');
+    await organizer.getByRole('textbox', { name: 'Correo electrónico' }).fill(adminEmail);
+    await organizer.getByRole('button', { name: 'Enviar enlace' }).click();
+    await expect(organizer.getByRole('status')).toContainText('recibirás un enlace');
+    await organizer.goto(await confirmMail(adminEmail, /reset|recuper/i));
+    await expect(organizer.getByRole('heading', { name: /Crea una nueva contraseña/ })).toBeVisible();
     const newPassword = 'CambioDeEnsayo2026';
-    await participant.getByLabel('Contraseña', { exact: true }).fill(newPassword);
-    await participant.getByLabel('Confirmar contraseña').fill(newPassword);
-    await participant.getByRole('button', { name: 'Guardar contraseña' }).click();
-    await expect(participant.getByRole('heading', { name: /Bienvenido a la gala/ })).toBeVisible();
-    await login(participant, voterEmail, newPassword);
+    await organizer.getByLabel('Contraseña', { exact: true }).fill(newPassword);
+    await organizer.getByLabel('Confirmar contraseña').fill(newPassword);
+    await organizer.getByRole('button', { name: 'Guardar contraseña' }).click();
+    await expect(organizer.getByRole('heading', { name: 'Acceso administrativo' })).toBeVisible();
+    await login(organizer, adminEmail, newPassword);
+    await expect(participant.getByRole('link', { name: 'Mi perfil' })).toBeVisible();
+    await participant.goto('/#perfil');
     await expect(participant.getByText('Votada', { exact: true })).toHaveCount(1);
+
+    const missingName = await browser.newPage({ baseURL });
+    try {
+      const emailWithoutName = 'segundo-test@example.com';
+      await requestMagic(missingName, emailWithoutName);
+      await expect(missingName.locator('#magic-notice')).toContainText('una sola vez');
+      await missingName.getByRole('textbox', { name: 'Nombres', exact: true }).fill('Persona');
+      await missingName.getByRole('textbox', { name: 'Apellidos', exact: true }).fill('De Prueba');
+      await missingName.getByRole('button', { name: 'Enviar enlace de acceso' }).click();
+      await expect(missingName.locator('#magic-notice')).toContainText('Solicitud enviada');
+      await missingName.goto(await confirmMail(emailWithoutName, /confirm|magic|log in/i));
+      await expect(missingName).toHaveURL(/#votaciones$/);
+      await missingName.goto('/#perfil');
+      await expect(missingName.getByText('Persona De Prueba', { exact: true })).toBeVisible();
+    } finally {
+      await missingName.close();
+    }
   } finally {
     await participant.close();
     await organizer.close();

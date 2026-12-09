@@ -1,11 +1,14 @@
 import { db, simulation, fetchRows, initialTracks, rpc, signedFiles, unwrap } from './api.js';
 import { $, $$, on, esc, kindLabels, modal, busy, outputError, csvDownload, portrait, number } from './ui.js';
+import { loadBackground } from './event-background.js';
+import { mountVisualSettings } from './visual-settings.js';
+import { dustMarkup, motionAllowed } from './gala-effects.js';
 import { readRoster } from './roster.js';
 import { youtubeVideoId, isYouTubeLink } from './youtube.mjs';
 
 const sections = {
   resumen: 'Resumen', participantes: 'Participantes', padron: 'Padrón', categorias: 'Nominaciones',
-  recuerdos: 'Recuerdos', musica: 'Música', resultados: 'Resultados', auditoria: 'Auditoría'
+  recuerdos: 'Recuerdos', musica: 'Música', visual: 'Personalización visual', resultados: 'Resultados', auditoria: 'Auditoría'
 };
 const localTime = new Intl.DateTimeFormat('es-PE', {
   timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short'
@@ -51,6 +54,7 @@ function openPreview(state) {
 }
 
 async function load(tab, state) {
+  if (tab === 'visual') return { visual: await loadBackground() };
   if (simulation) return openPreview(state);
   switch (tab) {
     case 'resumen': return {
@@ -462,6 +466,7 @@ async function ceremonyView(root, state) {
   let chosen = categories[0];
   let phase = 'intro';
   let timer;
+  let presentation = 0;
   function draw() {
     if (!root.isConnected) return;
     if (!chosen) {
@@ -471,19 +476,23 @@ async function ceremonyView(root, state) {
     const { winners, total } = resultsFor(data, chosen);
     const nominees = chosen.nominees.filter(n => n.active !== false);
     root.innerHTML = `<section class="ceremony">
+      <div class="ceremony-dust gala-dust" aria-hidden="true">${dustMarkup(18)}</div>
       <div class="ceremony-controls"><a href="#administracion">← Administración</a>
       <label><span class="sr-only">Categoría</span><select id="ceremony-category">${categories.map((c, i) =>
         `<option value="${c.id}" ${c.id === chosen.id ? 'selected' : ''}>${number(i + 1)} · ${esc(c.title)}</option>`).join('')}</select></label>
       <button type="button" class="button secondary" id="fullscreen">Pantalla completa</button></div>
       <div class="ceremony-stage stage-${phase}">
+      <div class="ceremony-spotlight" aria-hidden="true"></div>
       <p class="eyebrow"><i></i> ${simulation ? 'Ensayo con cifras ilustrativas' : '180DC Awards 2026'}</p>
       ${phase === 'winner' ? `<img class="ceremony-laurel" src="/assets/laurel-1.webp" alt=""><p class="winner-label">${winners.length > 1 ? 'Empate · Reconocimiento compartido' : 'Felicitaciones'}</p>
-        <h1>${esc(chosen.title)}</h1>
+        <h1 tabindex="-1">${esc(chosen.title)}</h1>
         <div class="ceremony-winners">${winners.map(n => `<article>${portrait(n, chosen.kind)}<h2>${esc(n.name)}</h2></article>`).join('')}</div>
-        <div class="confetti" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<i style="--x:${(i * 41) % 100}%;--delay:${(i % 7) * 80}ms;--turn:${(i * 23) % 360}deg"></i>`).join('')}</div>`
+        <div class="confetti" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<i style="--x:${(i * 41) % 100}%;--delay:${(i % 7) * 80}ms;--turn:${(i * 23) % 360}deg"></i>`).join('')}</div>`
         : `<img class="ceremony-laurel" src="/assets/laurel-${phase === 'nominees' ? '2' : '0'}.webp" alt=""><h1>${esc(chosen.title)}</h1>
-        ${phase === 'nominees' ? `<div class="ceremony-nominees">${nominees.map(n => `<article>${portrait(n, chosen.kind)}<strong>${esc(n.name)}</strong></article>`).join('')}</div>`
-          : `<p class="lead">${phase === 'reveal' ? 'Y el reconocimiento es para…' : esc(chosen.description)}</p>`}`}
+        ${phase === 'nominees' ? `<div class="ceremony-nominees">${nominees.map((n, i) => `<article style="--reveal-step:${i}">${portrait(n, chosen.kind)}<strong>${esc(n.name)}</strong></article>`).join('')}</div>`
+          : phase === 'reveal' ? `<p class="lead">Y el reconocimiento es para…</p>
+            <div class="ceremony-countdown" role="status" aria-label="Cuenta regresiva">3</div>`
+            : `<p class="lead">${esc(chosen.description)}</p>`}`}
       </div><div class="actions ceremony-actions">
       ${phase === 'intro' ? '<button id="show-nominees" class="button primary">Presentar nominados →</button>' : ''}
       ${phase === 'nominees' ? `<button id="reveal" class="button primary" ${total && (simulation || !state.open) ? '' : 'disabled'}>Revelar reconocimiento ✦</button>
@@ -492,6 +501,7 @@ async function ceremonyView(root, state) {
       </div></section>`;
     $('#ceremony-category', root).onchange = event => {
       clearTimeout(timer);
+      presentation++;
       chosen = categories.find(c => c.id === Number(event.target.value));
       phase = 'intro';
       draw();
@@ -504,15 +514,33 @@ async function ceremonyView(root, state) {
     }, root);
     on('#show-nominees', () => { phase = 'nominees'; draw(); }, root);
     on('#reveal', async event => {
-      event.currentTarget.disabled = true;
+      const button = event.currentTarget;
+      const token = ++presentation;
+      button.disabled = true;
       try {
         if (!simulation && await rpc('voting_status')) throw new Error('Cierra la votación antes de revelar.');
+        if (!root.isConnected || token !== presentation) return;
+        function revealWinner() {
+          phase = 'winner';
+          draw();
+          $('.stage-winner h1', root)?.focus({ preventScroll: true });
+        }
+        if (!motionAllowed()) return revealWinner();
         phase = 'reveal';
         draw();
-        timer = setTimeout(() => { phase = 'winner'; draw(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100);
+        let seconds = 3;
+        function tick() {
+          if (!root.isConnected || token !== presentation) return;
+          if (--seconds === 0 || !motionAllowed()) return revealWinner();
+          const countdown = $('.ceremony-countdown', root);
+          countdown.textContent = seconds;
+          timer = setTimeout(tick, 850);
+        }
+        timer = setTimeout(tick, 850);
       } catch (error) {
+        if (token !== presentation || !root.isConnected) return;
         outputError(error);
-        event.currentTarget.disabled = false;
+        button.disabled = false;
       }
     }, root);
     on('#restart-ceremony', () => { phase = 'intro'; draw(); }, root);
@@ -538,6 +566,10 @@ export async function mountAdmin(root, { ceremony, state, refreshCatalog, refres
       const data = await load(tab, state);
       if (token !== revision || !root.isConnected) return;
       const body = $('#admin-body', root);
+      if (tab === 'visual') {
+        await mountVisualSettings(body, data.visual, uploadImage);
+        return;
+      }
       body.innerHTML = `${message ? `<p class="notice success">${esc(message)}</p>` : ''}${content(tab, data, state)}`;
       const refresh = async () => {
         await refreshCatalog();

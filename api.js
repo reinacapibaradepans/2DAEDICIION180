@@ -1,11 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import catalog from './data/catalog.json';
 import { safeUrl } from './ui.js';
+import { readAwardCallback } from './magic-link.js';
 
 const env = import.meta.env;
 export const demo = env.DEV || env.MODE === 'demo';
 const url = env.VITE_SUPABASE_URL;
 const key = env.VITE_SUPABASE_ANON_KEY;
+export const initialAwardCallback = readAwardCallback(location.href);
 export const db = /^https?:\/\//i.test(url ?? '') && key ? createClient(url, key) : null;
 export const simulation = demo && !db;
 export const rememberedAreas = ['Marketing', 'Talent & Culture', 'Finance', 'Legal', 'Partnerships', 'TICS', 'Strategy', 'Directiva'];
@@ -13,12 +15,13 @@ export const initialTracks = [
   { id: 1, title: 'Horizonte', url: '/assets/music-1.mp3', kind: 'audio', position: 1, initial: true, enabled: true },
   { id: 2, title: 'Legado', url: '/assets/music-2.mp3', kind: 'audio', position: 2, initial: false, enabled: true }
 ];
-export const demoMedia = simulation && env.VITE_DEMO_MEDIA === '1';
+export const demoMedia = simulation && ['1', 'gallery'].includes(env.VITE_DEMO_MEDIA);
+const demoPortraits = simulation && env.VITE_DEMO_MEDIA === '1';
 export const demoCatalog = () => catalog.map(category => ({
   ...category,
   nominees: category.nominees.map(nominee => ({
     ...nominee,
-    image: demoMedia && nominee.photo ? '/demo-media/portraits/' + nominee.photo : ''
+    image: demoPortraits && nominee.photo ? '/demo-media/portraits/' + nominee.photo : ''
   }))
 }));
 

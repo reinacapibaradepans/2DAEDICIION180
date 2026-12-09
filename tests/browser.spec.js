@@ -2,11 +2,11 @@ import { expect, test } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 
 const shots = process.env.AWARDS_SCREENSHOTS;
-async function capture(page, name) {
+async function capture(page, name, animations = 'disabled') {
   if (!shots) return;
   await mkdir(shots, { recursive: true });
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true, animations: 'disabled' });
+  await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true, animations });
 }
 
 test('portada, fuentes, reproducción y rutas sin errores ni archivos faltantes', async ({ page }) => {
@@ -69,7 +69,9 @@ test('registro, privacidad, galería y navegación de imágenes', async ({ page 
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto('/#registro');
   await expect(page.getByRole('combobox', { name: 'Área', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Confirmar contraseña')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tu voto cuenta' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enviar enlace de acceso' })).toBeVisible();
+  await expect(page.locator('#auth-form input[type=password]')).toHaveCount(0);
   await capture(page, '02-registro');
   await page.getByRole('button', { name: 'Leer aviso de privacidad' }).click();
   await expect(page.getByRole('dialog')).toContainText('90 días');
@@ -77,13 +79,18 @@ test('registro, privacidad, galería y navegación de imágenes', async ({ page 
   await page.goto('/#recuerdos');
   if (process.env.AWARDS_EXPECT_GALLERY === '1') {
     await expect(page.getByRole('button', { name: /Ampliar recuerdo/ })).toHaveCount(8);
+    await page.getByRole('button', { name: 'Recuerdo siguiente' }).click();
+    await expect(page.locator('.gallery-position')).not.toHaveText('1 / 8');
+    await page.getByRole('button', { name: 'Recuerdo anterior' }).click();
+    await expect(page.locator('.gallery-position')).toHaveText('1 / 8');
     await page.getByRole('button', { name: 'Ampliar recuerdo 1' }).click();
     await expect(page.getByRole('dialog')).toContainText('1 / 8');
     await page.getByRole('button', { name: 'Siguiente →' }).click();
     await expect(page.getByRole('dialog')).toContainText('2 / 8');
     await page.keyboard.press('Escape');
     await page.locator('.gallery-photo').last().scrollIntoViewIfNeeded();
-    expect(await page.locator('.gallery-photo img').evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0))).toBe(true);
+    await expect.poll(() => page.locator('.gallery-photo img').last().evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+    await page.locator('.gallery').evaluate(track => { track.scrollLeft = 0; });
     await page.evaluate(() => scrollTo(0, 0));
   } else await expect(page.getByText('La galería se encuentra pendiente de fotos aprobadas.')).toBeVisible();
   await capture(page, '05-recuerdos');
@@ -103,11 +110,22 @@ test('administración de muestra, filtros, exportación y secuencia de ceremonia
   await page.getByRole('button', { name: 'Exportar participantes en CSV' }).click();
   expect((await download).suggestedFilename()).toBe('participacion-180dc.csv');
   await page.getByRole('link', { name: 'Modo ceremonia' }).click();
+  const fullscreen = page.getByRole('button', { name: 'Pantalla completa' });
+  await fullscreen.click();
+  await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+  await fullscreen.click();
+  await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);
   await page.getByRole('button', { name: 'Presentar nominados' }).click();
   await expect(page.locator('.ceremony-nominees article')).toHaveCount(6);
   await page.getByRole('button', { name: 'Revelar reconocimiento' }).click();
+  await expect(page.getByRole('status', { name: 'Cuenta regresiva' })).toBeVisible();
   await expect(page.locator('.ceremony-winners')).toBeVisible();
-  await capture(page, '07-ceremonia');
+  if (shots) {
+    await expect.poll(() => page.locator('.confetti i').first().evaluate(el => Number(getComputedStyle(el).opacity) > .1)).toBe(true);
+  }
+  await capture(page, '07-ceremonia', 'allow');
+  await page.getByRole('button', { name: 'Volver a presentar' }).click();
+  await expect(page.getByRole('button', { name: 'Presentar nominados' })).toBeVisible();
 });
 
 for (const [width, height] of [[1920,1080],[1366,768],[768,1024],[390,844]]) {
@@ -129,3 +147,41 @@ for (const [width, height] of [[1920,1080],[1366,768],[768,1024],[390,844]]) {
     }
   });
 }
+
+test('movimiento reducido y vista previa visual administrativa', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#inicio');
+  await expect(page.locator('.gala-dust').first()).toBeHidden();
+  await page.goto('/#administracion');
+  await page.getByRole('button', { name: 'Personalización visual' }).click();
+  const effects = page.getByRole('slider', { name: 'Intensidad de los efectos' });
+  await expect(effects).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Partículas doradas' }).uncheck();
+  await expect(page.locator('.preview-dust').first()).toBeHidden();
+  await page.getByRole('button', { name: 'Restaurar apariencia original' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Partículas doradas' })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Guardar apariencia' })).toBeDisabled();
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 300;
+    canvas.height = 200;
+    const ctx = canvas.getContext('2d');
+    const gradient = ctx.createLinearGradient(0, 0, 300, 200);
+    gradient.addColorStop(0, '#246644');
+    gradient.addColorStop(.6, '#77a587');
+    gradient.addColorStop(1, '#d4a86b');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 300, 200);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await page.locator('#visual-form input[type=file]').setInputFiles({
+    name: 'fondo-de-ensayo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64')
+  });
+  await expect(page.locator('.visual-preview-mobile img')).toBeVisible();
+  await capture(page, '09-personalizacion');
+  await page.goto('/#ceremonia');
+  await page.getByRole('button', { name: 'Presentar nominados' }).click();
+  await page.getByRole('button', { name: 'Revelar reconocimiento' }).click();
+  await expect(page.locator('.ceremony-winners')).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Cuenta regresiva' })).toHaveCount(0);
+});

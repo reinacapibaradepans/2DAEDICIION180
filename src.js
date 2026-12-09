@@ -4,9 +4,13 @@ import '@fontsource/dm-sans/latin-700.css';
 import '@fontsource/playfair-display/latin-500.css';
 import '@fontsource/playfair-display/latin-500-italic.css';
 import './style.css';
-import { db, simulation, demoMedia, demoCatalog, initialTracks, selectAreas, ballot, memories, musicCatalog, unwrap, rpc, clearSignedMedia } from './api.js';
+import './gala.css';
+import { refreshBackground } from './event-background.js';
+import { installAtmosphere, motionAllowed, observeGalaEntries } from './gala-effects.js';
+import { db, initialAwardCallback, simulation, demoMedia, demoCatalog, initialTracks, selectAreas, ballot, memories, musicCatalog, unwrap, rpc, clearSignedMedia } from './api.js';
 import { $, $$, on, esc, kindLabels, number, safeUrl, portrait, modal, busy, outputError } from './ui.js';
 import { beginMusic, replaceTracks } from './music.js';
+import { awardLinkRedirect, magicLinkProblem, sessionFromAwardLink, RESEND_DELAY_MS } from './magic-link.js';
 
 const app = $('#app');
 const state = {
@@ -17,13 +21,18 @@ const state = {
 
 const names = {
   inicio: 'Inicio', nominaciones: 'Nominaciones', votaciones: 'Votaciones', recuerdos: 'Recuerdos 2026', perfil: 'Mi perfil',
-  acceso: 'Ingresar', registro: 'Registro', recuperar: 'Recuperar acceso', resultados: 'Ganadores', administracion: 'Administración'
+  acceso: 'Ingresar', registro: 'Ingresar', 'acceso-admin': 'Acceso administrativo', recuperar: 'Recuperar acceso', resultados: 'Ganadores', administracion: 'Administración'
 };
 const defaultRoute = 'inicio';
 let current = '';
 let requestId = 0;
 let adminModule;
 let authGeneration = 0;
+let checkingAdminPassword = false;
+let magicBusy = false;
+let resendTimer;
+const resendAfter = new Map();
+let magicForm = { email: '', area: '', needsNames: false, sent: false, notice: '' };
 
 function route() {
   const [section, id] = location.hash.slice(1).split('/');
@@ -69,14 +78,14 @@ function home() {
   return `<section class="hero">
     <div class="hero-copy">
       <p class="eyebrow"><i></i> Talent &amp; Culture <span>·</span> Arequipa</p>
-      <h1>180DC<br><em>Awards</em> <span>2026</span></h1>
+      <h1 aria-label="180DC Awards 2026"><span class="hero-title-brand">180DC</span><span class="hero-title-edition"><em>Awards</em> <small>2026</small></span></h1>
       <p class="hero-tagline">Celebramos el talento.<br>Reconocemos el impacto.</p>
       <p class="hero-description">Un año de desafíos, aprendizajes, crecimiento y grandes personas que hicieron posible nuestro impacto.</p>
       <div class="actions"><a class="button primary" id="begin" href="#${entryPath()}">Comenzar experiencia <span aria-hidden="true">→</span></a>
       <a class="button secondary" href="#recuerdos">Revive nuestros recuerdos <span aria-hidden="true">→</span></a></div>
     </div>
     <div class="hero-emblem" aria-hidden="true">
-      <div class="emblem-orbit"></div><div class="emblem-star">✦</div>
+      <div class="emblem-orbit"></div><div class="emblem-light"></div><div class="emblem-star">✦</div><i class="emblem-spark spark-left"></i><i class="emblem-spark spark-right"></i>
       <img class="hero-laurel" src="/assets/laurel-1.webp" alt="" fetchpriority="high">
       <div class="hero-seal"><img src="/assets/180dc-simbolo-verde.svg" alt=""><span>GALA DE RECONOCIMIENTO</span></div>
       <div class="emblem-caption"><i></i><span>180 DEGREES CONSULTING AREQUIPA</span><i></i></div>
@@ -91,7 +100,7 @@ function home() {
 
 function statusActions() {
   if (!db && !simulation) return '<div class="panel"><p>La plataforma necesita la configuración de Supabase para habilitar el registro y la votación.</p><a href="#inicio">Volver al inicio</a></div>';
-  if (!state.user) return '<div class="actions"><a class="button primary" href="#acceso">Iniciar sesión</a><a class="button secondary" href="#registro">Crear cuenta</a></div>';
+  if (!state.user) return '<div class="actions"><a class="button primary" href="#acceso">Ingresar con correo</a></div>';
   return '<p class="notice">Tu correo debe estar confirmado y tu autorización en el padrón debe estar vigente. Comunícate con Talent &amp; Culture si necesitas corregir tus datos.</p>';
 }
 
@@ -145,7 +154,7 @@ function votePage(id) {
     ${progress(completedCount(), categories.length, 'Categorías votadas')}
     <p class="eyebrow"><i></i> Categoría ${number(index + 1)} de ${number(categories.length)} · ${kindLabels[category.kind]}</p>
     <h1>${esc(category.title)}</h1><p class="lead">${esc(category.description)}</p>
-    ${voted ? `<div class="notice success ${state.saved === category.id ? 'vote-saved' : ''}" role="status">✦ ${simulation ? 'Voto de demostración' : 'Voto registrado'} · ${esc(category.nominees.find(n => n.id === voted)?.name ?? '')}</div>`
+    ${voted ? `<div class="notice success ${state.saved === category.id ? 'vote-saved' : ''}" role="status"><span class="vote-seal" aria-hidden="true">✓</span> ${simulation ? 'Voto de demostración' : 'Voto registrado'} · ${esc(category.nominees.find(n => n.id === voted)?.name ?? '')}</div>`
       : !state.open ? '<div class="notice">La votación está cerrada. Puedes recorrer las categorías.</div>' : '<p class="ballot-instruction">Selecciona una candidatura para confirmar tu voto.</p>'}
     <form id="vote-form" data-category="${category.id}">
       <div class="nominee-grid">${activeNominees(category).map(n => nomineeCard(n, category, {
@@ -202,10 +211,15 @@ function gallery() {
   return `<section class="inner-page memories"><div class="page-title"><p class="eyebrow"><i></i> Recuerdos 2026</p>
     <h1>Momentos que merecen ser recordados</h1>
     <p class="lead">Porque antes de reconocer nuestros logros, recordamos a las personas y experiencias que hicieron posible este camino.</p></div>
-    ${state.gallery.length ? `<div class="gallery">${state.gallery.map((entry, index) =>
+    ${state.gallery.length ? `<section class="memory-carousel" aria-label="Carrusel de recuerdos">
+      <div class="gallery-tools"><p class="gallery-position" aria-live="polite">1 / ${state.gallery.length}</p>
+        <div class="actions"><button class="button secondary" type="button" data-gallery-prev aria-label="Recuerdo anterior">←</button>
+        <button class="button secondary" type="button" data-gallery-next aria-label="Recuerdo siguiente">→</button></div>
+      </div>
+      <div class="gallery" tabindex="0" aria-label="Fotografías de Recuerdos 2026">${state.gallery.map((entry, index) =>
       `<figure><button type="button" class="gallery-photo" data-photo="${index}" aria-label="Ampliar recuerdo ${index + 1}">
         <img src="${esc(safeUrl(entry.image))}" alt="Fotografía del equipo de 180DC Arequipa" loading="lazy"><span aria-hidden="true">→</span>
-      </button>${entry.caption ? `<figcaption>${esc(entry.caption)}</figcaption>` : ''}</figure>`).join('')}</div>`
+      </button>${entry.caption ? `<figcaption>${esc(entry.caption)}</figcaption>` : ''}</figure>`).join('')}</div></section>`
       : `<div class="gallery-placeholder"><img src="/assets/laurel-0.webp" alt=""><div><h2>Recuerdos del equipo</h2>
         <p>${simulation || state.member ? 'La galería se encuentra pendiente de fotos aprobadas.' : 'Inicia sesión con una cuenta autorizada para ver la galería del equipo.'}</p>
         ${!simulation && !state.user && db ? '<a class="button secondary" href="#acceso">Iniciar sesión</a>' : ''}</div></div>`}
@@ -219,34 +233,55 @@ function published() {
       : '<p>Todavía no se han publicado ganadores.</p>'}</section>`;
 }
 
-function authPage(section) {
-  const login = section === 'acceso';
-  const signup = section === 'registro';
-  const recovery = section === 'contrasena';
-  const title = signup ? 'Crea tu cuenta' : login ? 'Bienvenido a la gala' : recovery ? 'Crea una nueva contraseña' : 'Recupera el acceso';
+function participantAccess() {
   return `<section class="inner-page auth-layout">
-    <div class="auth-intro"><p class="eyebrow"><i></i> Talent &amp; Culture</p><h1>${title}.</h1>
-      <p class="lead">${signup ? 'Usa el correo personal, universitario o institucional que registraste en el padrón.' : login
-        ? 'Accede a las nominaciones, la votación y los recuerdos de tu equipo.' : 'Usa el correo asociado a tu cuenta de 180DC Awards.'}</p>
+    <div class="auth-intro"><p class="eyebrow"><i></i> Talent &amp; Culture</p><h1>Tu voto cuenta</h1>
+      <p class="lead">Ingresa con tu correo autorizado para participar</p>
+      <p>Sin contraseñas. Sin aprobación manual</p>
       <img src="/assets/laurel-2.webp" alt=""></div>
     <div class="panel auth-panel">
-      ${simulation ? '<p class="notice">Formulario de muestra. La demostración usa un perfil ficticio y no envía correos.</p>' : ''}
-      ${!db && !simulation ? '<p class="notice">El registro y el acceso requieren configurar Supabase.</p>' : ''}
-      <form id="auth-form" data-mode="${section}">
+      ${simulation ? '<p class="notice">Formulario de muestra. La demostración no envía correos.</p>' : ''}
+      ${!db && !simulation ? '<p class="notice">El acceso requiere configurar Supabase.</p>' : ''}
+      <p id="magic-notice" class="notice" role="status" tabindex="-1" ${magicForm.notice ? '' : 'hidden'}>${esc(magicForm.notice)}</p>
+      <form id="auth-form" data-mode="magic">
         <fieldset ${state.ready && (db || simulation) ? '' : 'disabled'}>
-          ${signup ? `<div class="form-split"><label>Nombres<input name="first_name" required maxlength="80" autocomplete="given-name"></label>
-            <label>Apellidos<input name="last_name" required maxlength="80" autocomplete="family-name"></label></div>` : ''}
-          ${!recovery ? '<label>Correo electrónico<input name="email" type="email" maxlength="254" required autocomplete="email"></label>' : ''}
-          ${signup ? `<label>Área<select name="area_id" required><option value="">Selecciona tu área</option>
-            ${state.areas.filter(a => a.active).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></label>` : ''}
-          ${login || signup || recovery ? `<label>Contraseña<input name="password" type="password" required minlength="${login ? 1 : 12}" maxlength="72" autocomplete="${login ? 'current-password' : 'new-password'}"></label>` : ''}
-          ${signup || recovery ? '<label>Confirmar contraseña<input name="confirmation" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>' : ''}
-          ${signup ? '<p class="form-help">Usa al menos 12 caracteres con letras y números.</p><label class="check"><input name="privacy" type="checkbox" required> Acepto el aviso de privacidad.</label><button class="text-button privacy-inline" data-privacy type="button">Leer aviso de privacidad</button>' : ''}
-          <button class="button primary" type="submit" ${simulation ? 'disabled' : ''}>${login ? 'Iniciar sesión' : signup ? 'Crear cuenta' : recovery ? 'Guardar contraseña' : 'Enviar enlace'}</button>
+          <label>Correo electrónico<input name="email" type="email" maxlength="254" required autocomplete="email" value="${esc(magicForm.email)}"></label>
+          <label>Área<select name="area_id" required><option value="">Selecciona tu área</option>
+            ${state.areas.filter(a => a.active).map(a => `<option value="${a.id}" ${String(a.id) === magicForm.area ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+          ${magicForm.needsNames ? `<div class="form-split">
+            <label>Nombres<input name="first_name" required maxlength="80" autocomplete="given-name"></label>
+            <label>Apellidos<input name="last_name" required maxlength="80" autocomplete="family-name"></label>
+          </div>` : ''}
+          <p class="form-help">Al enviar el enlace, aceptas el aviso de privacidad.</p>
+          <button class="text-button privacy-inline" data-privacy type="button">Leer aviso de privacidad</button>
+          <button class="button primary" type="submit" ${simulation ? 'disabled' : ''}>Enviar enlace de acceso</button>
         </fieldset>
       </form>
-      <div class="auth-links">${login ? '<a href="#registro">Crear cuenta</a><a href="#recuperar">Olvidé mi contraseña</a>' : '<a href="#acceso">Volver a iniciar sesión</a>'}
+      <div class="auth-links"><a href="#acceso-admin">Acceso administrativo</a>
       ${simulation ? '<a href="#perfil">Abrir perfil de ejemplo</a>' : ''}</div>
+    </div></section>`;
+}
+
+function authPage(section) {
+  if (section === 'acceso' || section === 'registro') return participantAccess();
+  const login = section === 'acceso-admin';
+  const recovery = section === 'contrasena';
+  const title = login ? 'Acceso administrativo' : recovery ? 'Crea una nueva contraseña' : 'Recupera el acceso administrativo';
+  return `<section class="inner-page auth-layout">
+    <div class="auth-intro"><p class="eyebrow"><i></i> Talent &amp; Culture</p><h1>${title}</h1>
+      <p class="lead">Usa el correo asociado a tu cuenta de administración.</p>
+      <img src="/assets/laurel-2.webp" alt=""></div>
+    <div class="panel auth-panel">
+      <form id="auth-form" data-mode="${section}">
+        <fieldset ${state.ready && db ? '' : 'disabled'}>
+          ${!recovery ? '<label>Correo electrónico<input name="email" type="email" maxlength="254" required autocomplete="email"></label>' : ''}
+          ${login || recovery ? `<label>Contraseña<input name="password" type="password" required minlength="${login ? 1 : 12}" maxlength="72" autocomplete="${login ? 'current-password' : 'new-password'}"></label>` : ''}
+          ${recovery ? '<label>Confirmar contraseña<input name="confirmation" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>' : ''}
+          <button class="button primary" type="submit">${login ? 'Iniciar sesión' : recovery ? 'Guardar contraseña' : 'Enviar enlace'}</button>
+        </fieldset>
+      </form>
+      <div class="auth-links">${login ? '<a href="#recuperar">Olvidé mi contraseña</a>' : '<a href="#acceso-admin">Volver al acceso administrativo</a>'}
+      <a href="#acceso">Acceso de participantes</a></div>
     </div></section>`;
 }
 
@@ -271,7 +306,7 @@ function markup(section, id) {
     case 'perfil': return profile();
     case 'gracias': return simulation || state.user ? thanks() : votePage();
     case 'resultados': return published();
-    case 'acceso': case 'registro': case 'recuperar': return authPage(section);
+    case 'acceso': case 'registro': case 'acceso-admin': case 'recuperar': return authPage(section);
     case 'contrasena': return state.recovery ? authPage(section) : authPage('recuperar');
     case 'administracion': case 'ceremonia': return state.admin || simulation
       ? '<section id="admin-area" class="inner-page"><p role="status">Cargando administración…</p></section>'
@@ -293,6 +328,7 @@ function render({ updateAdmin = true } = {}) {
       ${markup(section, id)}
     </main>${ceremony ? '' : footer()}`;
   bind();
+  observeGalaEntries(app);
   if (updateAdmin && (section === 'administracion' || section === 'ceremonia') && (state.admin || simulation)) {
     const root = $('#admin-area');
     void (async () => {
@@ -338,47 +374,99 @@ async function confirmVote(form) {
   }
 }
 
+function updateMagicButton(form) {
+  clearTimeout(resendTimer);
+  if (!form?.isConnected) return;
+  const button = $('button[type=submit]', form);
+  const email = form.elements.email.value.trim().toLowerCase();
+  const remaining = (resendAfter.get(email) ?? 0) - Date.now();
+  const sentForEmail = magicForm.sent && magicForm.email === email;
+  button.disabled = magicBusy || simulation || remaining > 0;
+  button.textContent = magicBusy ? 'Enviando…' : remaining > 0
+    ? `Reenviar en ${Math.ceil(remaining / 1000)} s`
+    : sentForEmail ? 'Reenviar enlace' : 'Enviar enlace de acceso';
+  if (remaining > 0) resendTimer = setTimeout(() => updateMagicButton(form), Math.min(1000, remaining));
+}
+
+async function sendAwardLink(form) {
+  if (magicBusy) return;
+  const fields = Object.fromEntries(new FormData(form));
+  const email = String(fields.email ?? '').trim().toLowerCase();
+  const area = String(fields.area_id ?? '');
+  if (!state.areas.some(item => String(item.id) === area && item.active)) return;
+  if ((resendAfter.get(email) ?? 0) > Date.now()) return;
+  const firstName = fields.first_name?.trim();
+  const lastName = fields.last_name?.trim();
+  if (magicForm.needsNames && (!firstName || !lastName)) {
+    showStatus('Escribe tus nombres y apellidos completos.');
+    return;
+  }
+  magicBusy = true;
+  magicForm = { ...magicForm, email, area, sent: false, notice: '' };
+  updateMagicButton(form);
+  try {
+    unwrap(await db.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: awardLinkRedirect(location.origin),
+        shouldCreateUser: true,
+        data: {
+          area_id: Number(area), privacy_version: '2026-1',
+          ...(firstName && lastName ? { first_name: firstName, last_name: lastName } : {})
+        }
+      }
+    }));
+    resendAfter.set(email, Date.now() + RESEND_DELAY_MS);
+    magicForm = { ...magicForm, needsNames: false, sent: true,
+      notice: 'Solicitud enviada. Revisa tu correo y la carpeta de spam para encontrar el enlace de acceso.' };
+  } catch (error) {
+    const problem = magicLinkProblem(error, Boolean(firstName && lastName));
+    if (problem.cooldown) resendAfter.set(email, Date.now() + RESEND_DELAY_MS);
+    magicForm = { ...magicForm, needsNames: magicForm.needsNames || Boolean(problem.needsNames), notice: problem.message };
+  } finally {
+    magicBusy = false;
+    if (['acceso', 'registro'].includes(route().section)) {
+      render();
+      const active = $('#auth-form');
+      if (magicForm.needsNames) active?.elements.first_name?.focus();
+      else $('#magic-notice')?.focus();
+    }
+  }
+}
+
 async function authSubmit(event) {
   event.preventDefault();
-  if (!db) return;
+  if (!db || !state.ready) return;
   const form = event.currentTarget;
   const mode = form.dataset.mode;
+  if (mode === 'magic') return sendAwardLink(form);
   await busy(form, async () => {
-    const formData = new FormData(form);
-    const fields = Object.fromEntries(formData);
+    const fields = Object.fromEntries(new FormData(form));
     const email = fields.email?.trim().toLowerCase();
-    const redirectTo = location.origin + '/';
-    if (mode === 'registro' || mode === 'contrasena') {
+    if (mode === 'acceso-admin') {
+      checkingAdminPassword = true;
+      try {
+        const result = unwrap(await db.auth.signInWithPassword({ email, password: fields.password }));
+        if (!await rpc('is_admin')) {
+          unwrap(await db.auth.signOut({ scope: 'local' }));
+          await setUser(null);
+          throw new Error('Usa el enlace de acceso para participar en la votación.');
+        }
+        await setUser(result.user);
+        go('perfil');
+      } finally {
+        checkingAdminPassword = false;
+      }
+    } else if (mode === 'recuperar') {
+      unwrap(await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' }));
+      showStatus('Si el correo está registrado, recibirás un enlace de recuperación.');
+    } else if (state.recovery && state.admin) {
       if (fields.password !== fields.confirmation) throw new Error('Las contraseñas no coinciden.');
       if (!/\p{L}/u.test(fields.password) || !/\d/.test(fields.password)) throw new Error('Incluye letras y números en la contraseña.');
-    }
-    if (mode === 'registro') {
-      const areaId = Number(fields.area_id);
-      if (!fields.privacy) throw new Error('Debes aceptar el aviso de privacidad.');
-      const result = unwrap(await db.auth.signUp({
-        email, password: fields.password, options: { emailRedirectTo: redirectTo, data: {
-          first_name: fields.first_name.trim(), last_name: fields.last_name.trim(), area_id: areaId, privacy_version: '2026-1'
-        } }
-      }));
-      if (result.session) {
-        await setUser(result.session.user);
-        go('perfil');
-      } else {
-        form.reset();
-        showStatus('Revisa tu correo para confirmar la cuenta y continuar.');
-      }
-    } else if (mode === 'acceso') {
-      const result = unwrap(await db.auth.signInWithPassword({ email, password: fields.password }));
-      await setUser(result.user);
-      go('perfil');
-    } else if (mode === 'recuperar') {
-      unwrap(await db.auth.resetPasswordForEmail(email, { redirectTo }));
-      showStatus('Si el correo está registrado, recibirás un enlace de recuperación.');
-    } else if (state.recovery) {
       unwrap(await db.auth.updateUser({ password: fields.password }));
       state.recovery = false;
       await db.auth.signOut();
-      go('acceso', { replace: true });
+      go('acceso-admin', { replace: true });
       render();
       showStatus('Contraseña actualizada. Inicia sesión con tu nueva contraseña.');
     }
@@ -394,6 +482,54 @@ function lightbox(index) {
   on('#photo-prev', () => lightbox((index - 1 + state.gallery.length) % state.gallery.length));
   on('#photo-next', () => lightbox((index + 1) % state.gallery.length));
   $('#photo-next').focus();
+  const dialog = $('#dialog');
+  dialog.onkeydown = event => {
+    if (!$('.lightbox-image', dialog) || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    const step = event.key === 'ArrowLeft' ? -1 : 1;
+    lightbox((index + state.gallery.length + step) % state.gallery.length);
+  };
+}
+
+function bindGallery() {
+  const track = $('.memory-carousel .gallery');
+  if (!track) return;
+  const slides = $$('figure', track);
+  const previous = $('[data-gallery-prev]');
+  const next = $('[data-gallery-next]');
+  const position = $('.gallery-position');
+  let current = 0;
+  let frame = 0;
+
+  function update() {
+    frame = 0;
+    const atEnd = track.scrollWidth - track.clientWidth - track.scrollLeft <= 2 && track.scrollLeft > 2;
+    current = atEnd ? slides.length - 1 : slides.reduce((closest, slide, index) =>
+      Math.abs(slide.offsetLeft - track.scrollLeft) < Math.abs(slides[closest].offsetLeft - track.scrollLeft) ? index : closest, 0);
+    const text = `${current + 1} / ${slides.length}`;
+    if (position.textContent !== text) position.textContent = text;
+    previous.disabled = current === 0;
+    next.disabled = current === slides.length - 1;
+  }
+
+  function move(delta) {
+    const limit = Math.max(0, track.scrollWidth - track.clientWidth);
+    const reachable = index => Math.min(slides[index].offsetLeft, limit);
+    let target = Math.min(slides.length - 1, Math.max(0, current + delta));
+    // Narrow photos at the end may share the same final scroll position.
+    while (target > 0 && delta < 0 && reachable(target) >= track.scrollLeft - 2) target--;
+    track.scrollTo({ left: reachable(target), behavior: motionAllowed() ? 'smooth' : 'auto' });
+  }
+
+  previous.onclick = () => move(-1);
+  next.onclick = () => move(1);
+  track.onscroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+  track.onkeydown = event => {
+    if (event.target !== track || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    move(event.key === 'ArrowLeft' ? -1 : 1);
+  };
+  update();
 }
 
 function bind() {
@@ -419,7 +555,12 @@ function bind() {
   $$('[data-privacy]').forEach(button => { button.onclick = privacy; });
   const form = $('#auth-form');
   if (form) form.addEventListener('submit', authSubmit);
+  if (form?.dataset.mode === 'magic') {
+    form.elements.email.addEventListener('input', () => updateMagicButton(form));
+    updateMagicButton(form);
+  }
   $$('.gallery-photo').forEach(button => { button.onclick = () => lightbox(Number(button.dataset.photo)); });
+  bindGallery();
   document.querySelectorAll('.portrait img').forEach(img => {
     img.addEventListener('error', () => { img.hidden = true; });
   });
@@ -523,6 +664,7 @@ async function bootstrap() {
         history.replaceState(null, '', '#contrasena');
         if (state.ready) void prepare();
       }
+      if (!state.ready || checkingAdminPassword) return;
       if (event === 'SIGNED_OUT' || event === 'USER_UPDATED' ||
         (event === 'SIGNED_IN' && session?.user?.id !== state.user?.id)) {
         setTimeout(() => {
@@ -535,9 +677,31 @@ async function bootstrap() {
     });
     try {
       const { session } = unwrap(await db.auth.getSession());
+      if (initialAwardCallback && !sessionFromAwardLink(initialAwardCallback, session)) {
+        magicForm.notice = 'El enlace venció, ya se usó o no es válido. Solicita otro enlace para ingresar.';
+        history.replaceState(null, '', location.pathname + '#acceso');
+      }
       await setUser(session?.user ?? null);
+      if (initialAwardCallback && sessionFromAwardLink(initialAwardCallback, session)) {
+        if (state.member) {
+          history.replaceState(null, '', location.pathname + '#votaciones');
+        } else {
+          unwrap(await db.auth.signOut({ scope: 'local' }));
+          await setUser(null);
+          magicForm.notice = 'Tu correo se verificó, pero no tiene autorización vigente para votar.';
+          history.replaceState(null, '', location.pathname + '#acceso');
+        }
+      }
+      if (state.recovery && !state.admin) {
+        state.recovery = false;
+        unwrap(await db.auth.signOut({ scope: 'local' }));
+        await setUser(null);
+        magicForm.notice = 'Usa el enlace de acceso para participar en la votación.';
+        history.replaceState(null, '', location.pathname + '#acceso');
+      }
       void refreshMusic().catch(error => { showStatus(error.message); });
     } catch (error) {
+      if (initialAwardCallback) history.replaceState(null, '', location.pathname + '#acceso');
       state.failure = 'No se pudo conectar con Supabase. La votación permanece deshabilitada.';
       state.open = false;
     } finally {
@@ -553,7 +717,9 @@ async function bootstrap() {
 
 window.addEventListener('hashchange', () => void prepare());
 if (demoMedia) document.documentElement.classList.add('has-demo-media');
+installAtmosphere();
 render({ updateAdmin: false });
+void refreshBackground().catch(() => {});
 void bootstrap().catch(error => {
   state.ready = true;
   state.open = false;
